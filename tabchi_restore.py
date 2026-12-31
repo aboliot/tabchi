@@ -286,6 +286,12 @@ def apply_plan(p, full=False, do_restart=True):
         stage = _stage(archive)
         new_data = os.path.join(stage, "data")
         has_data = os.path.isdir(new_data) and os.path.exists(os.path.join(new_data, "tabchi.db"))
+        # the LIVE data/ must exist too — a fresh install may not have it yet;
+        # in that case there is nothing to keep and we just move the staged data in
+        has_live = os.path.isdir(DATA)
+        if has_data and not has_live:
+            os.makedirs(DATA)
+            info["fresh_data_dir"] = True
         if has_data:
             ok, dbi = _db_info(os.path.join(new_data, "tabchi.db"))
             if not ok:
