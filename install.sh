@@ -140,8 +140,12 @@ fi
 
 if [ -n "$DB_FILE" ]; then
   [ -f "$DB_FILE" ] || die "db file not found: $DB_FILE"
-  info "restoring DB from $DB_FILE"
-  bash "$TARGET/tabchi_restore.sh" "$DB_FILE" --force
+  info "restoring DB from $DB_FILE (code stays as installed)"
+  (cd "$TARGET" && python3 "$TARGET/tabchi_restore.py" "$DB_FILE" --apply --no-restart) \
+    || die "DB restore failed — see the output above"
+  chmod 600 "$TARGET/data/tabchi.db" 2>/dev/null || true
+  find "$TARGET/data/sessions" -name '*.session' -type f -exec chmod 600 {} + 2>/dev/null || true
+  ok "DB restored"
 else
   info "no --db given: start with a fresh DB (or restore later: tabchi import FILE)"
 fi
