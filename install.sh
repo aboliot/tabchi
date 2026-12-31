@@ -29,6 +29,7 @@ done
 C_OK=$'\e[92m'; C_BAD=$'\e[91m'; C_KEY=$'\e[96m'; C_DIM=$'\e[90m'; CR=$'\e[0m'
 info(){ printf ' %s==>%s %s\n' "$C_KEY" "$CR" "$*"; }
 ok(){   printf ' %s ✔%s %s\n' "$C_OK" "$CR" "$*"; }
+warn(){ printf ' %s !%s %s\n' "$C_DIM" "$CR" "$*"; }
 die(){  printf ' %s ●%s %s\n' "$C_BAD" "$CR" "$*" >&2; exit 1; }
 
 [ "$(id -u)" -eq 0 ] || die "run as root: sudo bash install.sh"
@@ -74,7 +75,7 @@ info "code tarball: $(du -h /tmp/tabchi_code.tar.gz | cut -f1)"
 
 # ---- unpack ----
 if [ -e "$TARGET" ] && [ -n "$(ls -A "$TARGET" 2>/dev/null || true)" ]; then
-  if command -v systemctl >/dev/null && systemctl list-unit-files 2>/dev/null | grep -q '^tabchi-new.service'; then
+  if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ] && systemctl list-unit-files 2>/dev/null | grep -q '^tabchi-new.service'; then
     info "stopping existing tabchi-new"
     systemctl stop tabchi-new 2>/dev/null || true
   fi
@@ -128,9 +129,14 @@ $TARGET/bot.log {
   notifempty
 }
 LOGR
-systemctl daemon-reload
-systemctl enable tabchi-new >/dev/null 2>&1 || true
-ok "systemd unit + logrotate"
+if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+  systemctl daemon-reload
+  systemctl enable tabchi-new >/dev/null 2>&1 || true
+  ok "systemd unit + logrotate"
+else
+  warn "no systemd here (container?) — install the unit file, start manually:"
+  echo "   cd $TARGET && PYTHONPATH=/usr/local/lib/python3.14/dist-packages python3 Tapchi.py"
+fi
 
 if [ -n "$DB_FILE" ]; then
   [ -f "$DB_FILE" ] || die "db file not found: $DB_FILE"
@@ -144,11 +150,15 @@ fi
 mkdir -p "$TARGET/backups" "$TARGET/data"
 chmod 600 "$TARGET/data/tabchi.db" 2>/dev/null || true
 find "$TARGET/data/sessions" -name '*.session' -exec chmod 600 {} \; 2>/dev/null || true
-info "starting tabchi-new"
-systemctl restart tabchi-new
-sleep 5
-ST=$(systemctl is-active tabchi-new || true)
-[ "$ST" = "active" ] && ok "service active" || die "service not active: journalctl -u tabchi-new -n 30"
+if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+  info "starting tabchi-new"
+  systemctl restart tabchi-new
+  sleep 5
+  ST=$(systemctl is-active tabchi-new || true)
+  [ "$ST" = "active" ] && ok "service active" || die "service not active: journalctl -u tabchi-new -n 30"
+else
+  warn "not starting (no systemd)"
+fi
 echo
 printf ' %s✔%s Tabchi installed at %s\n' "$C_OK" "$CR" "$TARGET"
 printf '   %s%-12s%s tabchi status   (service, last backup)\n' "$C_DIM" "check:" "$CR"
