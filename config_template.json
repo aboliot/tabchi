@@ -1,0 +1,14 @@
+{
+  "bot_token": "7034994099:AAHMNqCt6Brhn9ACiX8TJ_fUCLqfSp-OqP8",
+  "admin_id": 5635247680,
+  "zarinpal": {
+    "merchant_id": "YOUR_ZARINPAL_MERCHANT_ID_HERE",
+    "sandbox_mode": true,
+    "callback_url": "https://your-domain.com/zarinpal_callback"
+  },
+  "webhook": {
+    "host": "0.0.0.0",
+    "port": 5000,
+    "debug": false
+  }
+}
