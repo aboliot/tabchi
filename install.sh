@@ -1,22 +1,32 @@
 #!/usr/bin/env bash
 # ============================================================================
-#  Tabchi — one-line installer (mirza-style)
+#  Tabchi — one-line installer (mirza-style interactive wizard)
 #
-#    bash install.sh                 # install the bot (code from GitHub)
-#    bash install.sh --db FILE.tar.gz  # install + restore a DB backup file
+#    bash install.sh                    # asks everything (recommended)
+#    bash install.sh --db FILE.tar.gz   # install + restore a DB backup
+#    bash install.sh --help
 #
 #  What it does:
-#    1. installs python3 + pip (if missing)
-#    2. installs pinned python deps
-#    3. downloads the code tarball from this repo's latest release
+#    1. installs python3 + pinned deps (+ psycopg)
+#    2. downloads the code tarball from the repo's latest GitHub release
+#    3. WIZARD: asks bot token, admin id, api_id/api_hash -> writes config.json
 #    4. unpacks to /root/tabchi_new, installs systemd unit + `tabchi` CLI
-#    5. optionally restores the DB backup (--db FILE or --token/--db-id)
+#    5. optionally restores the DB backup (--db FILE) and starts the bot
+#
+#  The code on GitHub contains NO secrets; everything identifying you lives in
+#  config.json on YOUR server (chmod 600).
 # ============================================================================
 set -euo pipefail
 
 REPO="${TABCHI_REPO:-aboliot/tabchi}"
 TARGET="/root/tabchi_new"
 DB_FILE=""
+
+C_OK=$'\e[92m'; C_BAD=$'\e[91m'; C_KEY=$'\e[96m'; C_DIM=$'\e[90m'; C_TXT=$'\e[97m'; CR=$'\e[0m'
+info(){ printf ' %s==>%s %s\n' "$C_KEY" "$CR" "$*"; }
+ok(){   printf ' %s ✔%s %s\n' "$C_OK" "$CR" "$*"; }
+warn(){ printf ' %s !%s %s\n' "$C_DIM" "$CR" "$*"; }
+die(){  printf ' %s ●%s %s\n' "$C_BAD" "$CR" "$*" >&2; exit 1; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -25,12 +35,6 @@ while [ $# -gt 0 ]; do
     *) echo "unknown option: $1" >&2; exit 1 ;;
   esac
 done
-
-C_OK=$'\e[92m'; C_BAD=$'\e[91m'; C_KEY=$'\e[96m'; C_DIM=$'\e[90m'; CR=$'\e[0m'
-info(){ printf ' %s==>%s %s\n' "$C_KEY" "$CR" "$*"; }
-ok(){   printf ' %s ✔%s %s\n' "$C_OK" "$CR" "$*"; }
-warn(){ printf ' %s !%s %s\n' "$C_DIM" "$CR" "$*"; }
-die(){  printf ' %s ●%s %s\n' "$C_BAD" "$CR" "$*" >&2; exit 1; }
 
 [ "$(id -u)" -eq 0 ] || die "run as root: sudo bash install.sh"
 
@@ -48,7 +52,7 @@ PYVER=$(python3 -c 'import sys;print(1 if sys.version_info>=(3,12) else 0)')
 
 # ---- deps (pinned) ----
 info "installing python dependencies"
-PIP=""
+PIP=()
 if python3 -m pip --version >/dev/null 2>&1; then PIP=(python3 -m pip)
 else
   python3 -m ensurepip --upgrade >/dev/null 2>&1 || true
@@ -89,11 +93,50 @@ chmod 755 "$TARGET"/tabchi_restore.sh "$TARGET"/tabchi_backup.py "$TARGET"/tabch
 [ -f "$TARGET/tabchi_cli" ] && { chmod 755 "$TARGET/tabchi_cli"; install -m 755 "$TARGET/tabchi_cli" /usr/local/bin/tabchi; }
 ok "code -> $TARGET"
 
+# ================================================================ WIZARD ====
+clear 2>/dev/null || true
+printf '\n %s╔══════════════════════════════════════════════╗%s\n' "$C_KEY" "$CR"
+printf ' %s║   🤖  TABCHI  —  installation wizard         ║%s\n' "$C_KEY" "$CR"
+printf ' %s╚══════════════════════════════════════════════╝%s\n\n' "$C_KEY" "$CR"
+
+while true; do
+  read -rp " ❯ Bot token (from @BotFather, like 1234567:AA...): " BTOKEN
+  [[ "$BTOKEN" =~ ^[0-9]+:[A-Za-z0-9_-]{20,}$ ]] && break
+  printf ' %s●%s token shape looks wrong (expect digits:secret)\n' "$C_BAD" "$CR"
+done
+while true; do
+  read -rp " ❯ Admin user id (your Telegram numeric id): " AID
+  [[ "$AID" =~ ^[0-9]{3,}$ ]] && break
+  printf ' %s●%s numeric id please (@userinfobot can tell you)\n' "$C_BAD" "$CR"
+done
+read -rp " ❯ api_id   [Enter = 30954185]: " APID; APID="${APID:-30954185}"
+read -rp " ❯ api_hash [Enter = default]: " APHASH; APHASH="${APHASH:-8f602423c77571d3c5f3aebca545b377}"
+
+cat > "$TARGET/config.json" <<EOF
+{
+  "bot_token": "$BTOKEN",
+  "admin_id": $AID,
+  "api_id": $APID,
+  "api_hash": "$APHASH"
+}
+EOF
+chmod 600 "$TARGET/config.json"
+# validate the token right away via the Bot API
+ME=$(curl -fsSL "https://api.telegram.org/bot$BTOKEN/getMe" 2>/dev/null | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d["result"]["username"] if d.get("ok") else "")' 2>/dev/null || true)
+if [ -n "$ME" ]; then
+  ok "token valid — bot: @$ME"
+else
+  warn "token could not be validated (network/BotFather) — continuing anyway"
+fi
+ok "config.json written (600)"
+
 # ---- systemd ----
-if [ -f "$TARGET/tabchi-new.service" ]; then
-  sed "s#/root/tabchi_new#$TARGET#g" "$TARGET/tabchi-new.service" > /etc/systemd/system/tabchi-new.service
-elif [ ! -f /etc/systemd/system/tabchi-new.service ]; then
-  cat > /etc/systemd/system/tabchi-new.service <<UNIT
+mkdir -p /etc/logrotate.d
+if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+  if [ -f "$TARGET/tabchi-new.service" ]; then
+    sed "s#/root/tabchi_new#$TARGET#g" "$TARGET/tabchi-new.service" > /etc/systemd/system/tabchi-new.service
+  else
+    cat > /etc/systemd/system/tabchi-new.service <<UNIT
 [Unit]
 Description=Tabchi New Telegram Bot
 After=network-online.target
@@ -113,10 +156,10 @@ StandardError=append:$TARGET/bot.log
 [Install]
 WantedBy=multi-user.target
 UNIT
-fi
-sed -i "s#/root/tabchi_new#$TARGET#g" /etc/systemd/system/tabchi-new.service
-mkdir -p /etc/logrotate.d
-cat > /etc/logrotate.d/tabchi-new <<LOGR
+  fi
+  sed -i "s#/root/tabchi_new#$TARGET#g" /etc/systemd/system/tabchi-new.service
+  sed -i "s#PYTHONPATH=.*#PYTHONPATH=/usr/local/lib/python3.14/dist-packages#" /etc/systemd/system/tabchi-new.service
+  cat > /etc/logrotate.d/tabchi-new <<LOGR
 $TARGET/bot.log {
   daily
   rotate 14
@@ -129,15 +172,15 @@ $TARGET/bot.log {
   notifempty
 }
 LOGR
-if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
   systemctl daemon-reload
   systemctl enable tabchi-new >/dev/null 2>&1 || true
   ok "systemd unit + logrotate"
 else
-  warn "no systemd here (container?) — install the unit file, start manually:"
-  echo "   cd $TARGET && PYTHONPATH=/usr/local/lib/python3.14/dist-packages python3 Tapchi.py"
+  warn "no systemd here (container?) — unit file installed; start manually:"
+  echo "   cd $TARGET && python3 Tapchi.py"
 fi
 
+# ---- DB restore (optional) ----
 if [ -n "$DB_FILE" ]; then
   [ -f "$DB_FILE" ] || die "db file not found: $DB_FILE"
   info "restoring DB from $DB_FILE (code stays as installed)"
@@ -145,15 +188,13 @@ if [ -n "$DB_FILE" ]; then
     || die "DB restore failed — see the output above"
   chmod 600 "$TARGET/data/tabchi.db" 2>/dev/null || true
   find "$TARGET/data/sessions" -name '*.session' -type f -exec chmod 600 {} + 2>/dev/null || true
-  ok "DB restored"
+  ok "DB restored (sessions + balances + settings)"
 else
-  info "no --db given: start with a fresh DB (or restore later: tabchi import FILE)"
+  warn "no --db given: fresh DB (sessions empty; restore later: tabchi import FILE)"
 fi
 
 # ---- start ----
 mkdir -p "$TARGET/backups" "$TARGET/data"
-chmod 600 "$TARGET/data/tabchi.db" 2>/dev/null || true
-find "$TARGET/data/sessions" -name '*.session' -exec chmod 600 {} \; 2>/dev/null || true
 if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
   info "starting tabchi-new"
   systemctl restart tabchi-new
@@ -165,7 +206,6 @@ else
 fi
 echo
 printf ' %s✔%s Tabchi installed at %s\n' "$C_OK" "$CR" "$TARGET"
-printf '   %s%-12s%s tabchi status   (service, last backup)\n' "$C_DIM" "check:" "$CR"
-printf '   %s%-12s%s tabchi backup    (full backup -> /root + Telegram)\n' "$C_DIM" "backup:" "$CR"
-printf '   %s%-12s%s tabchi import    (restore a backup)\n' "$C_DIM" "restore:" "$CR"
+printf '   %s%-10s%s tabchi status   |  %s%-8s%s tabchi backup  |  %s%-8s%s tabchi import\n' \
+  "$C_DIM" "check:" "$CR" "$C_DIM" "backup:" "$CR" "$C_DIM" "restore:" "$CR"
 echo
