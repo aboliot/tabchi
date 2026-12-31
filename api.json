@@ -1,0 +1,27 @@
+{
+  "1": {
+    "api_id": 30954185,
+    "api_hash": "8f602423c77571d3c5f3aebca545b377",
+    "accounts_logged_in": [
+      {
+        "user_id": "5635247680",
+        "phone": "+989935940348"
+      }
+    ]
+  },
+  "2": {
+    "api_id": 30954185,
+    "api_hash": "8f602423c77571d3c5f3aebca545b377",
+    "accounts_logged_in": [
+      {
+        "user_id": "5635247680",
+        "phone": "+989396951991"
+      }
+    ]
+  },
+  "3": {
+    "api_id": 30954185,
+    "api_hash": "8f602423c77571d3c5f3aebca545b377",
+    "accounts_logged_in": []
+  }
+}
