@@ -62,7 +62,7 @@ fi
 "${PIP[@]}" install --no-input --break-system-packages -q \
   "python-telegram-bot[job-queue]==22.8" "Telethon==1.46.0" "psutil==7.2.2" \
   "pytz==2026.6" "jdatetime==6.1.1" "SQLAlchemy==2.1.9" "requests==2.32.5" \
-  "Flask==3.1.3" "APScheduler==3.11.3" || die "pip install failed"
+  "Flask==3.1.3" "APScheduler==3.11.3" "psycopg[binary]==3.2.10" || die "pip install failed"
 ok "dependencies"
 
 # ---- download code tarball (latest release) ----
