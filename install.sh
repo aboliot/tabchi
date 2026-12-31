@@ -3,8 +3,7 @@
 #  Tabchi — one-line installer (mirza-style)
 #
 #    bash install.sh                 # install the bot (code from GitHub)
-#    bash install.sh --db FILE       # install + restore a DB backup file
-#    bash install.sh --token TOK --db-id MSGID   # fetch DB file from Telegram
+#    bash install.sh --db FILE.tar.gz  # install + restore a DB backup file
 #
 #  What it does:
 #    1. installs python3 + pip (if missing)
@@ -17,14 +16,12 @@ set -euo pipefail
 
 REPO="${TABCHI_REPO:-aboliot/tabchi}"
 TARGET="/root/tabchi_new"
-DB_FILE=""; TG_TOKEN=""; TG_MSGID=""
+DB_FILE=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --db) DB_FILE="$2"; shift 2 ;;
-    --token) TG_TOKEN="$2"; shift 2 ;;
-    --db-id) TG_MSGID="$2"; shift 2 ;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 1 ;;
   esac
 done
@@ -134,14 +131,6 @@ LOGR
 systemctl daemon-reload
 systemctl enable tabchi-new >/dev/null 2>&1 || true
 ok "systemd unit + logrotate"
-
-# ---- DB restore (optional) ----
-if [ -n "$TG_TOKEN" ] && [ -n "$TG_MSGID" ]; then
-  info "fetching DB backup from Telegram (message $TG_MSGID)"
-  FILE_PATH=$(curl -fsSL "https://api.telegram.org/bot$TG_TOKEN/getUpdates?offset=-1" >/dev/null 2>&1 || true)
-  # resolve file via the bot API getFile on the forwarded message: simpler — the user forwards the file to the bot? keep it simple:
-  :
-fi
 
 if [ -n "$DB_FILE" ]; then
   [ -f "$DB_FILE" ] || die "db file not found: $DB_FILE"
