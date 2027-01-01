@@ -114,8 +114,16 @@ while true; do
   [[ "$AID" =~ ^[0-9]{3,}$ ]] && break
   printf ' %s●%s numeric id please (@userinfobot can tell you)\n' "$C_BAD" "$CR"
 done
-read -rp " ❯ api_id   [Enter = 30954185]: " APID; APID="${APID:-30954185}"
-read -rp " ❯ api_hash [Enter = default]: " APHASH; APHASH="${APHASH:-8f602423c77571d3c5f3aebca545b377}"
+while true; do
+  read -rp " ❯ api_id (from my.telegram.org -> API development tools): " APID
+  [[ "$APID" =~ ^[0-9]{4,}$ ]] && break
+  printf ' %s●%s numeric api_id please\n' "$C_BAD" "$CR"
+done
+while true; do
+  read -rp " ❯ api_hash (32 hex chars): " APHASH
+  [[ "$APHASH" =~ ^[a-f0-9]{32}$ ]] && break
+  printf ' %s●%s api_hash is 32 hex chars\n' "$C_BAD" "$CR"
+done
 
 cat > "$TARGET/config.json" <<EOF
 {
