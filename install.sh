@@ -91,7 +91,7 @@ mkdir -p "$TARGET"
 # the archive may hold files at root or nested in tabchi/ — inspect WITHOUT a pipe
 # (tar | head under pipefail races SIGPIPE and picked the wrong branch twice)
 tar -tzf /tmp/tabchi_code.tar.gz > /tmp/tabchi_list.txt
-if grep -q '^tabchi/' /tmp/list.txt; then
+if grep -q '^tabchi/' /tmp/tabchi_list.txt; then
   tar -xzf /tmp/tabchi_code.tar.gz -C "$TARGET" --strip-components=1
 else
   tar -xzf /tmp/tabchi_code.tar.gz -C "$TARGET"
