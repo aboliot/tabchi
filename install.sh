@@ -88,8 +88,10 @@ if [ -e "$TARGET" ] && [ -n "$(ls -A "$TARGET" 2>/dev/null || true)" ]; then
   mv "$TARGET" "$OLD"
 fi
 mkdir -p "$TARGET"
-# the archive may hold files at root (v7) or nested in tabchi/ (backup.py format)
-if tar -tzf /tmp/tabchi_code.tar.gz | head -1 | grep -q '^tabchi/'; then
+# the archive may hold files at root or nested in tabchi/ — inspect WITHOUT a pipe
+# (tar | head under pipefail races SIGPIPE and picked the wrong branch twice)
+tar -tzf /tmp/tabchi_code.tar.gz > /tmp/tabchi_list.txt
+if grep -q '^tabchi/' /tmp/list.txt; then
   tar -xzf /tmp/tabchi_code.tar.gz -C "$TARGET" --strip-components=1
 else
   tar -xzf /tmp/tabchi_code.tar.gz -C "$TARGET"
