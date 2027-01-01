@@ -88,7 +88,12 @@ if [ -e "$TARGET" ] && [ -n "$(ls -A "$TARGET" 2>/dev/null || true)" ]; then
   mv "$TARGET" "$OLD"
 fi
 mkdir -p "$TARGET"
-tar -xzf /tmp/tabchi_code.tar.gz -C "$TARGET"
+# the archive may hold files at root (v7) or nested in tabchi/ (backup.py format)
+if tar -tzf /tmp/tabchi_code.tar.gz | head -1 | grep -q '^tabchi/'; then
+  tar -xzf /tmp/tabchi_code.tar.gz -C "$TARGET" --strip-components=1
+else
+  tar -xzf /tmp/tabchi_code.tar.gz -C "$TARGET"
+fi
 chmod 755 "$TARGET"/tabchi_restore.sh "$TARGET"/tabchi_backup.py "$TARGET"/tabchi_restore.py 2>/dev/null || true
 [ -f "$TARGET/tabchi_cli" ] && { chmod 755 "$TARGET/tabchi_cli"; install -m 755 "$TARGET/tabchi_cli" /usr/local/bin/tabchi; }
 ok "code -> $TARGET"
